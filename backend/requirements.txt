@@ -1,0 +1,8 @@
+Flask>=3.1,<4
+flask-cors>=5,<7
+psycopg[binary,pool]>=3.2,<4
+PyJWT>=2.10,<3
+bcrypt>=4.2,<6
+email-validator>=2.2,<3
+gunicorn>=23,<24
+pytest>=8,<9
