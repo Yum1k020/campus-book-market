@@ -11,7 +11,9 @@
 
 ## 部署狀態
 
-GitHub Pages 僅提供前端，**必須設定可連線的 Flask API 才能註冊、上架或交易**。未設定後端時，網站會顯示服務未連線，不會假造商品或成功結果。
+前端已接上 Railway Flask API、PostgreSQL 與獨立常駐 worker，可註冊、上架及交易。正式 API：https://api-production-59b2d2aa.up.railway.app/api/health
+
+已通過線上交易與排程驗證；Railway 使用試用額度，並非永久免費。指定硬體壓測、完整瀏覽器矩陣與五位真人易用性驗收仍待完成，詳見 [部署紀錄](docs/production-status.md)。
 
 公開原始碼：https://github.com/Yum1k020/campus-book-market
 

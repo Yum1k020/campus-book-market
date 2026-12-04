@@ -6,11 +6,13 @@
 
 ---
 
+已完成部署，實際網址、驗證結果與限制見 [正式部署紀錄](production-status.md)。下列步驟供重建與維護參考。
+
 ## 1. 系統組成
 
 | 元件 | 內容 | 部署方式（建議） |
 |---|---|---|
-| PostgreSQL 16 | 資料庫；schema 在 `database/schema.sql` | Railway PostgreSQL 外掛 |
+| PostgreSQL（本機 16／正式 18） | 資料庫；schema 在 `database/schema.sql` | Railway PostgreSQL 外掛 |
 | API | Flask + gunicorn，`Dockerfile` 建置，監聽 `$PORT`，健康檢查 `GET /api/health` | Railway 服務 `api`，設定檔 `railway.toml` |
 | Worker | 同一個映像檔，啟動指令 `python worker.py`；每 30 秒處理逾期申請，**必須常駐、只開一個** | Railway 服務 `worker`，設定檔 `railway.worker.toml` |
 | 前端 | React 19 + Vite 6 + Tailwind 4 靜態網站（`frontend/`），hash 路由（`#/orders` 等），不需伺服器端路由設定 | GitHub Pages，工作流程 `.github/workflows/pages.yml` 已寫好 |
@@ -69,9 +71,9 @@ API 與 worker 兩個服務都要設定相同的三個變數：
 
 **Platform update, 2026-12-04:** Railway's legacy Config as Code is deprecated and new services cannot opt into `railway.toml`. For new services, configure the equivalent values directly in the Dashboard, or use the new `.railway/railway.ts` Infrastructure as Code. The TOML files below are reference configurations only. Source: https://docs.railway.com/config-as-code
 
-API Dashboard settings: Dockerfile builder; pre-deploy `flask --app app:create_app init-db`; healthcheck `/api/health`, timeout 60 seconds; restart ON_FAILURE, 10 retries. Worker settings: same Dockerfile; start `python worker.py`; no pre-deploy or HTTP healthcheck; restart ALWAYS; one replica. Verify the effective settings on the deployment detail page.
+API Dashboard settings: Dockerfile builder; pre-deploy `flask --app app:create_app init-db`; healthcheck `/api/health`, timeout 60 seconds; restart ON_FAILURE, 10 retries. Worker settings: same Dockerfile; start `python worker.py`; no pre-deploy or HTTP healthcheck; restart ON_FAILURE with 10 retries on the trial plan; one replica. Verify the effective settings on the deployment detail page.
 
-1. Settings → Config-as-code 檔案路徑：`railway.toml`（預設即是）。它已設定：
+1. 新服務直接在 Dashboard 設定（`railway.toml` 僅作參考）：
    - 用 `Dockerfile` 建置
    - 每次部署前執行 `flask --app app:create_app init-db`（建立資料表、約束、觸發器；**可重複執行**，已驗證）
    - 健康檢查 `/api/health`
@@ -90,7 +92,8 @@ API Dashboard settings: Dockerfile builder; pre-deploy `flask --app app:create_a
 規格不允許從網頁註冊管理員，必須用指令建立。在 `api` 服務開 shell（Railway CLI：`railway ssh --service api`，或網頁的服務 shell 功能）後執行：
 
 ```bash
-flask --app app:create_app create-admin --account admin --name 管理員 --password '<強密碼，至少 10 字>'
+flask --app app:create_app create-admin --account admin --name 管理員
+# 依提示輸入密碼，避免密碼出現在命令歷史。
 ```
 
 密碼交給使用者本人保管，不要寫進 repo。
