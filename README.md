@@ -15,7 +15,7 @@ GitHub Pages 僅提供前端，**必須設定可連線的 Flask API 才能註冊
 
 公開原始碼：https://github.com/Yum1k020/campus-book-market
 
-前端預定網址：https://yum1k020.github.io/campus-book-market/
+前端已發佈網址：https://yum1k020.github.io/campus-book-market/
 
 ## 本機啟動
 

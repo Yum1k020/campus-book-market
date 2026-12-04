@@ -47,6 +47,10 @@
 
 舊版壓測曾顯示 21% 的「5xx」：原因是用戶端每個請求都開新 TCP 連線，約每秒 1,000 次時耗盡 macOS 暫用連接埠（`EADDRNOTAVAIL`），被當成 599 計入 5xx，並非伺服器錯誤。新版改用持續連線，並把用戶端連線錯誤（transport_errors）與伺服器 5xx 分開回報。這是本機量測，不是指定 4 vCPU / 8 GB 環境認證。
 
+## 發佈進度
+
+2026-12-04：提交 `1b9191e` 已推送 GitHub，Verify specification 與 Publish website 兩個工作流程成功；公開 HTTPS 前端 `https://yum1k020.github.io/campus-book-market/` 已回應成功。後端服務仍待 Railway 帳號授權與部署，尚不能使用完整交易功能。
+
 ## 尚未驗證，不能宣稱完全驗收
 
 - 正式 HTTPS 後端、PostgreSQL 與每 30 秒背景程序尚須部署；GitHub Pages 前端上線不等於完整系統上線。
