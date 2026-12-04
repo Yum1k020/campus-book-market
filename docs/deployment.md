@@ -66,6 +66,11 @@ API 與 worker 兩個服務都要設定相同的三個變數：
 2. 在專案中 **+ New → Database → PostgreSQL**，服務名稱保持 `Postgres`。
 
 ### 4.2 設定 `api` 服務
+
+**Platform update, 2026-12-04:** Railway's legacy Config as Code is deprecated and new services cannot opt into `railway.toml`. For new services, configure the equivalent values directly in the Dashboard, or use the new `.railway/railway.ts` Infrastructure as Code. The TOML files below are reference configurations only. Source: https://docs.railway.com/config-as-code
+
+API Dashboard settings: Dockerfile builder; pre-deploy `flask --app app:create_app init-db`; healthcheck `/api/health`, timeout 60 seconds; restart ON_FAILURE, 10 retries. Worker settings: same Dockerfile; start `python worker.py`; no pre-deploy or HTTP healthcheck; restart ALWAYS; one replica. Verify the effective settings on the deployment detail page.
+
 1. Settings → Config-as-code 檔案路徑：`railway.toml`（預設即是）。它已設定：
    - 用 `Dockerfile` 建置
    - 每次部署前執行 `flask --app app:create_app init-db`（建立資料表、約束、觸發器；**可重複執行**，已驗證）
