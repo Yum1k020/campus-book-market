@@ -1,0 +1,19 @@
+{
+  "seconds": 300.4,
+  "concurrent_clients": 200,
+  "initial_listings": 10000,
+  "initial_orders": 50000,
+  "requests": 316559,
+  "read_p95_ms": 9.97,
+  "write_p95_ms": 16.01,
+  "http_5xx": 0,
+  "http_5xx_ratio": 0.0,
+  "status_codes": {
+    "200": 287759,
+    "201": 28099,
+    "409": 701
+  },
+  "transport_errors": {},
+  "hardware": "Local macOS; not the specified 4 vCPU / 8 GB certification environment",
+  "scope": "90% public/personal queries, 10% apply+cancel writes; 409 on write means the random listing was already applied to by this user"
+}

@@ -10,6 +10,7 @@ import click
 import jwt
 import psycopg
 from psycopg.rows import dict_row
+import psycopg_pool
 from psycopg_pool import ConnectionPool
 from email_validator import validate_email, EmailNotValidError
 from flask import Flask, jsonify, request, g
@@ -152,7 +153,16 @@ def create_app(config=None):
 
     @app.errorhandler(psycopg.errors.UniqueViolation)
     def unique_error(error):
-        return jsonify(error_code='CONFLICT', message='帳號已使用，或已存在有效購買申請。'), 409
+        constraint = getattr(error.diag, 'constraint_name', '') or ''
+        if constraint == 'idx_unique_live_account':
+            return jsonify(error_code='ACCOUNT_TAKEN', message='此帳號已被使用，請換一個帳號。'), 409
+        if constraint == 'idx_unique_user_active_queued':
+            return jsonify(error_code='DUPLICATE_ORDER', message='你已申請此商品。'), 409
+        return jsonify(error_code='CONFLICT', message='資料狀態已改變，請重新整理後再試。'), 409
+
+    @app.errorhandler(psycopg_pool.PoolTimeout)
+    def busy_error(error):
+        return jsonify(error_code='SERVICE_BUSY', message='系統忙碌中，請稍後再試。'), 503
 
     @app.errorhandler(HTTPException)
     def http_error(error):
@@ -307,9 +317,10 @@ def create_app(config=None):
             fail(403, 'SELF_PURCHASE', '不能購買自己的商品。')
         if row['status'] not in PUBLIC:
             fail(409, 'TERMINAL_LISTING', '商品已結案，無法申請。')
+        # An overdue first place is closed first, so the scheduler lag never blocks a new applicant.
+        expire_locked(g.db, lid)
         if g.db.execute("SELECT 1 FROM orders WHERE listing_id=%s AND buyer_id=%s AND status IN ('ACTIVE','QUEUED')", (lid,g.user['user_id'])).fetchone():
             fail(409, 'DUPLICATE_ORDER', '你已申請此商品。')
-        expire_locked(g.db, lid)
         state = g.db.execute('SELECT status FROM listings WHERE listing_id=%s', (lid,)).fetchone()['status']
         timestamp = now(g.db)
         active = state == 'AVAILABLE'
@@ -377,21 +388,24 @@ def create_app(config=None):
     @auth(admin=True)
     def admin_query(resource):
         definitions = {
-            'users': ('user_id,name,account,role,status,created_at,deleted_at','users','user_id',{'user_id':'user_id','status':'status'}),
-            'listings': ('l.*,u.name AS seller_name','listings l JOIN users u ON u.user_id=l.seller_id','l.listing_id',{'user_id':'l.seller_id','listing_id':'l.listing_id','status':'l.status'}),
-            'orders': (ORDER_COLS+',l.seller_id,l.name AS listing_name,b.name AS buyer_name,s.name AS seller_name','orders o JOIN listings l ON l.listing_id=o.listing_id JOIN users b ON b.user_id=o.buyer_id JOIN users s ON s.user_id=l.seller_id','o.order_id',{'user_id':'o.buyer_id','listing_id':'o.listing_id','status':'o.status'})}
+            'users': ('user_id,name,account,role,status,created_at,deleted_at','users','user_id',{'user_id':['user_id'],'status':['status']},('ACTIVE','SUSPENDED')),
+            'listings': ('l.*,u.name AS seller_name','listings l JOIN users u ON u.user_id=l.seller_id','l.listing_id',{'user_id':['l.seller_id'],'listing_id':['l.listing_id'],'status':['l.status']},('AVAILABLE','WAITING','SOLD','CANCELLED','REMOVED')),
+            'orders': (ORDER_COLS+',l.seller_id,l.name AS listing_name,b.name AS buyer_name,s.name AS seller_name','orders o JOIN listings l ON l.listing_id=o.listing_id JOIN users b ON b.user_id=o.buyer_id JOIN users s ON s.user_id=l.seller_id','o.order_id',{'user_id':['o.buyer_id','l.seller_id'],'listing_id':['o.listing_id'],'status':['o.status']},('ACTIVE','QUEUED','COMPLETED','CANCELLED','EXPIRED'))}
         if resource not in definitions:
             fail(404, 'NOT_FOUND', '找不到資源。')
-        columns, source, sort, filters = definitions[resource]
+        columns, source, sort, filters, states = definitions[resource]
         clauses, params = ['TRUE'], []
-        for key, column in filters.items():
+        for key, targets in filters.items():
             value = request.args.get(key)
             if value:
                 if key.endswith('_id'):
                     if not value.isascii() or not value.isdigit() or len(value)>18 or int(value)<1:
                         fail(400, 'INVALID_INPUT', '識別碼必須為正整數。')
                     value = int(value)
-                clauses.append(column+'=%s'); params.append(value)
+                elif value not in states:
+                    fail(400, 'INVALID_INPUT', '狀態篩選值不正確。')
+                # user_id on orders traces both the buyer and the seller of the listing.
+                clauses.append('(' + ' OR '.join(t + '=%s' for t in targets) + ')'); params.extend([value]*len(targets))
         return result(page_query(g.db,columns,source,' AND '.join(clauses),params,sort+' DESC'))
 
     @app.post('/api/admin/listings/<int:lid>/remove')

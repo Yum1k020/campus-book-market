@@ -2,7 +2,8 @@
 
 依《資料庫系統規格書》實作的 React / Tailwind CSS、Flask REST API、PostgreSQL 系統。
 
-- 前端：書籍搜尋、登入註冊、上架、買賣紀錄、管理中心，臺北時間與中文提示。
+- 前端：React 19 + Tailwind CSS 4 現代化介面。探索（搜尋、狀態篩選、分頁）、購買紀錄（順位與 24 小時倒數）、我的書架（申請者順位、聯絡信箱、確認售出）、管理中心；手機底部導覽、欄位即時中文提示、臺北時間。
+  - 原始碼：`frontend/src/` — `App.jsx`（路由 `#/`、`#/orders`、`#/shelf`、`#/admin` 與操作）、`pages.jsx`、`dialogs.jsx`、`ui.jsx`（元件）、`lib.js`（API、格式、驗證）。
 - 後端：兩小時 JWT、bcrypt、即時角色／停權驗證、參數化 SQL。
 - 資料庫：三個實體、外鍵 RESTRICT、部分唯一索引、CHECK、延後檢查的跨表一致性約束。
 - 排隊：商品與申請列鎖定；第一順位取消即原子遞補；每 30 秒處理到期。
@@ -44,9 +45,9 @@ npm ci
 npm run dev
 ```
 
-`.env` 不會由 Flask／Gunicorn 自動讀取；請由 shell、容器或平台注入變數。Vite 開發伺服器將 `/api` 代理至 `127.0.0.1:5001`。
+`.env` 不會由 Flask／Gunicorn 自動讀取；請由 shell、容器或平台注入變數。Vite 開發伺服器將 `/api` 代理至 `127.0.0.1:5001`；API 在其他埠時以 `API_PROXY=http://127.0.0.1:8000 npm run dev` 指定。
 
-Docker 方式：在 `.env` 設定 `POSTGRES_PASSWORD`（建議純十六進位，避免 URL 特殊字元）及 `JWT_SECRET`，執行 `docker compose up --build -d`；API 於 `127.0.0.1:8000`，Vite 代理須配合改成 8000。管理員以 `docker compose exec api flask --app app:create_app create-admin` 建立。無內建管理員密碼，公開註冊永遠只能建立 USER。
+Docker 方式：在 `.env` 設定 `POSTGRES_PASSWORD`（建議純十六進位，避免 URL 特殊字元）及 `JWT_SECRET`，執行 `docker compose up --build -d`；API 於 `127.0.0.1:8000`，前端以 `API_PROXY=http://127.0.0.1:8000 npm run dev` 啟動。管理員以 `docker compose exec api flask --app app:create_app create-admin` 建立。無內建管理員密碼，公開註冊永遠只能建立 USER。
 
 ## 測試
 
@@ -58,7 +59,7 @@ npm ci
 npm run build
 ```
 
-`backend/benchmark.py` 提供 10,000 商品／50,000 申請／200 HTTP 用戶／5 分鐘測試。**會重建指定測試資料**；詳見 [驗收紀錄](docs/acceptance.md)。
+`backend/benchmark.py` 提供 10,000 商品／50,000 申請／200 HTTP 用戶／5 分鐘測試（含 10% 寫入）。**會重建指定測試資料**。本機結果：0 筆伺服器 5xx、查詢 p95 9.97 ms；詳見 [驗收紀錄](docs/acceptance.md)。
 
 ## 文件
 

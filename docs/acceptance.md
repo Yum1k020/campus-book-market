@@ -1,10 +1,10 @@
 # 驗收紀錄
 
-驗證日期：2026-12-03（Asia/Taipei）。基準：《資料庫系統規格書》10 頁，FR-01～FR-15、TC-01～TC-21。
+驗證日期：2026-12-04（Asia/Taipei）。基準：《資料庫系統規格書》10 頁，FR-01～FR-15、TC-01～TC-21。
 
 ## 已完成
 
-本機 PostgreSQL 16、Flask API：`pytest backend/tests -q` 共 29 項通過。測試隔離資料，使用真正 PostgreSQL、資料庫鎖與交易，未用 SQLite 或記憶體資料替代。
+本機 PostgreSQL 16、Flask API：`pytest backend/tests -q` 共 33 項通過。測試隔離資料，使用真正 PostgreSQL、資料庫鎖與交易，未用 SQLite 或記憶體資料替代。
 
 | 規格案例 | 自動化驗證 |
 |---|---|
@@ -30,13 +30,22 @@
 | TC-20 | 僅賣家可見未到期 ACTIVE 信箱；遞補後更換、到期隱藏；no-store |
 | TC-21 | 21 筆的第 2／3 頁、上限 100、錯誤分頁參數、無結果 |
 
-另驗證非法價格（0、小數、boolean）、空白名稱／作者、非法書況／信箱及資料庫跨表不一致與實體刪除的阻擋。
+另驗證：衝突錯誤碼區分帳號重複（ACCOUNT_TAKEN）與重複申請（DUPLICATE_ORDER）；管理查詢狀態值不合法回 400、申請依使用者查詢同時涵蓋買家與賣家；第一順位已逾期但排程尚未執行時，申請會在同一交易先結束逾期單，不會阻擋新申請；申請失敗時連同已執行的逾期處理整筆回滾。以及非法價格（0、小數、boolean）、空白名稱／作者、非法書況／信箱及資料庫跨表不一致與實體刪除的阻擋。
 
-前端 `npm run build` 成功；本機 Brave 瀏覽器確認首頁呈現真實 PostgreSQL 商品及 `calculus` 搜尋命中 `微積分 Calculus`。沒有把預覽書籍放進正式資料庫。
+前端 `npm run build` 成功。以 headless Brave 開啟正式建置與開發版本，連線真實 API 與 PostgreSQL，於 375px 與 1280px 截圖檢查探索、購買紀錄、我的書架、管理中心、註冊（中文欄位提示）與申請視窗，無主控台錯誤；並實際透過畫面送出購買申請，資料庫確認新申請為 ACTIVE、商品轉 WAITING。
 
 ## 效能測試
 
-`backend/benchmark.py`：10,000 商品、50,000 申請、200 HTTP 用戶、持續 300 秒。原始結果記錄於 `benchmark-result.json`（測試完成後產生）。這是本機量測，不是指定 4 vCPU / 8 GB 環境認證。
+`backend/benchmark.py`：10,000 商品、50,000 申請、200 HTTP 用戶各自維持一條連線、持續 300 秒；90% 查詢、10% 申請＋取消寫入。結果（`benchmark-result.json`）：
+
+| 指標 | 結果 | 規格 |
+|---|---|---|
+| 請求數 | 316,559 | — |
+| 伺服器 HTTP 5xx | 0（0%） | < 1% |
+| 查詢 p95 | 9.97 ms | < 1 秒 |
+| 寫入 p95 | 16.01 ms | — |
+
+舊版壓測曾顯示 21% 的「5xx」：原因是用戶端每個請求都開新 TCP 連線，約每秒 1,000 次時耗盡 macOS 暫用連接埠（`EADDRNOTAVAIL`），被當成 599 計入 5xx，並非伺服器錯誤。新版改用持續連線，並把用戶端連線錯誤（transport_errors）與伺服器 5xx 分開回報。這是本機量測，不是指定 4 vCPU / 8 GB 環境認證。
 
 ## 尚未驗證，不能宣稱完全驗收
 
@@ -53,7 +62,7 @@
 | FR-01、02 | app.py 的 register / login / auth；前端登入註冊視窗 |
 | FR-03～05 | create_listing / edit_listing / cancel_listing；我的書架 |
 | FR-06～10 | apply / cancel_order / expire_batch / complete；購買與交易紀錄 |
-| FR-11～13 | suspend / remove / admin_query；管理中心 |
+| FR-11～13 | suspend / remove / admin_query；管理中心（使用者、商品、申請分頁與篩選） |
 | FR-14 | browse + pagination；公開搜尋與頁碼 |
 | FR-15 | my_orders / my_listings；即時計算順位、條件信箱欄位 |
 | 資料模型與部分索引 | database/schema.sql；migrate_live_account.sql |

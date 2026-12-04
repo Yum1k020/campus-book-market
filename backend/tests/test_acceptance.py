@@ -223,3 +223,41 @@ def test_invalid_email_and_database_guards(env):
     with pytest.raises(psycopg.errors.CheckViolation):env.sql("UPDATE listings SET status='WAITING' WHERE listing_id=%s",(lid,))
     with pytest.raises(psycopg.errors.CheckViolation):env.sql('DELETE FROM listings WHERE listing_id=%s',(lid,))
     assert env.sql('SELECT status FROM listings')[0]['status']=='AVAILABLE'
+
+
+def test_conflict_messages_are_specific(env):
+    r=env.request('POST','/auth/register',data={'name':'A','account':'Seller','password':'password123'})
+    assert r.status_code==409 and r.json['error_code']=='ACCOUNT_TAKEN' and r.json['message']
+    lid=env.listing();env.apply(lid)
+    r=env.request('POST',f'/listings/{lid}/orders',2,{'contact_email':'a@example.com'})
+    assert r.status_code==409 and r.json['error_code']=='DUPLICATE_ORDER'
+
+
+def test_admin_filters(env):
+    lid=env.listing();env.apply(lid,3)
+    for path in ['/admin/users?status=BOGUS','/admin/listings?status=ACTIVE','/admin/orders?status=SOLD']:
+        r=env.request('GET',path,5)
+        assert r.status_code==400 and r.json['error_code']=='INVALID_INPUT'
+    # user_id on orders traces both the buyer (3) and the seller (1) of the listing.
+    assert env.request('GET','/admin/orders?user_id=3',5).json['total_count']==1
+    assert env.request('GET','/admin/orders?user_id=1',5).json['total_count']==1
+    assert env.request('GET','/admin/orders?user_id=2',5).json['total_count']==0
+    assert env.request('GET','/admin/users?status=SUSPENDED',5).json['total_count']==0
+
+
+def test_overdue_first_place_does_not_block_reapply(env):
+    # The scheduler has not run yet; applying closes the overdue ACTIVE order in the same transaction.
+    lid=env.listing();a=env.apply(lid);env.expire(a)
+    r=env.request('POST',f'/listings/{lid}/orders',2,{'contact_email':'again@example.com'})
+    assert r.status_code==201 and r.json['status']=='ACTIVE'
+    assert env.sql('SELECT status FROM orders WHERE order_id=%s',(a,))[0]['status']=='EXPIRED'
+    assert env.request('POST',f'/listings/{lid}/complete',1,{'order_id':a}).status_code==409
+
+
+def test_failed_request_leaves_no_partial_update(env):
+    # B re-applies while A's first place is overdue: the expiry promotes B, then the
+    # duplicate check fails with 409, so the whole transaction (expiry included) rolls back.
+    lid=env.listing();a=env.apply(lid);b=env.apply(lid,3);env.expire(a)
+    assert env.request('POST',f'/listings/{lid}/orders',3,{'contact_email':'b@example.com'}).status_code==409
+    assert [r['status'] for r in env.sql('SELECT status FROM orders ORDER BY order_id')]==['ACTIVE','QUEUED']
+    assert env.sql('SELECT status FROM listings')[0]['status']=='WAITING'

@@ -49,7 +49,8 @@ erDiagram
 - 寫入請求鎖定目前使用者，再重讀角色與狀態；停權會鎖管理員與目標使用者，順序按 ID 排列。
 - 排程不鎖使用者，因此不會反向取得使用者鎖；停權交易取得所有相關商品鎖後，會取消包括剛遞補的申請。
 - 取得商品鎖後用 clock_timestamp() 判斷期限。售出需與提供的 order_id 相符，不能用過期申請完成新買家的訂單。
-- 排程以 pg_try_advisory_xact_lock(9009) 排除重疊，再以 FOR UPDATE OF l SKIP LOCKED 取得最多 500 個到期商品，交易提交後釋放鎖。每輪 30 秒，失敗整批回滾，下一輪重試。
+- 排程以 pg_try_advisory_xact_lock(9009) 排除重疊，再以 FOR UPDATE OF l SKIP LOCKED 取得最多 500 個到期商品，交易提交後釋放鎖。每輪 30 秒；若一批已滿，同一輪內繼續開下一個有界批次（上限 20 秒），大量同時到期也能在 60 秒內遞補。失敗整批回滾，下一輪重試。
+- 申請時若第一順位已逾期而排程尚未處理，同一交易內先結束逾期單並遞補，再檢查重複申請；任何後續失敗都會整筆回滾。
 - 每筆交易排序 `(created_at,order_id)`，遞補不修改建立時間；順位即時計算，不儲存。
 - 資料庫拒絕實體 DELETE 與商品／申請終態改寫；管理員不具有代賣家成交的 API。
 
@@ -71,12 +72,12 @@ erDiagram
 | GET | /api/me/listings | 自己商品與申請者；授權聯絡信箱 |
 | GET | /api/admin/users | user_id/status/page/per_page |
 | GET | /api/admin/listings | user_id（賣家）/listing_id/status/page/per_page |
-| GET | /api/admin/orders | user_id（買家）/listing_id/status/page/per_page |
+| GET | /api/admin/orders | user_id（買家或該商品賣家）/listing_id/status/page/per_page |
 | POST | /api/admin/users/:id/suspend | 停權 USER，同交易移除商品與遞補 |
 | POST | /api/admin/listings/:id/remove | 移除販售中商品 |
 | GET | /api/health | 資料庫連線健康檢查 |
 
-所有受保護端點需 `Authorization: Bearer <JWT>`。錯誤為 `{"error_code":"...","message":"中文訊息"}`；400 輸入不合法、401 未登入／無效／已刪除、403 停權／越權、404 不存在、409 衝突。查詢／更新 200，建立 201。
+所有受保護端點需 `Authorization: Bearer <JWT>`。管理查詢的 status 必須是該資源的合法狀態，否則回 400。409 的 error_code 區分 ACCOUNT_TAKEN、DUPLICATE_ORDER、LISTING_FROZEN、TERMINAL_LISTING、TERMINAL_ORDER、STALE_ORDER 等；連線池耗盡回 503 SERVICE_BUSY。錯誤為 `{"error_code":"...","message":"中文訊息"}`；400 輸入不合法、401 未登入／無效／已刪除、403 停權／越權、404 不存在、409 衝突。查詢／更新 200，建立 201。
 
 公開清單先篩選後計數，預設每頁 20、最大 100，以 created_at DESC, listing_id DESC 排序。查無結果 total_pages=0；超過末頁仍回傳空 items 與實際總數。
 

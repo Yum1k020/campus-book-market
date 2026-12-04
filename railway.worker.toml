@@ -1,0 +1,9 @@
+# Railway config for the always-on expiry worker (service "worker").
+# Same image as the API, but no HTTP port, no health check and no migration step.
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile"
+
+[deploy]
+startCommand = "python worker.py"
+restartPolicyType = "ALWAYS"
